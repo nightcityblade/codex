@@ -34,6 +34,7 @@
       "type": "string"
     },
     "source": {
+      "description": "How the session started: `startup`, `resume`, or `clear`.",
       "enum": [
         "startup",
         "resume",

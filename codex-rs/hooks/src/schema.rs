@@ -2,6 +2,7 @@ use schemars::JsonSchema;
 use schemars::r#gen::SchemaGenerator;
 use schemars::r#gen::SchemaSettings;
 use schemars::schema::InstanceType;
+use schemars::schema::Metadata;
 use schemars::schema::RootSchema;
 use schemars::schema::Schema;
 use schemars::schema::SchemaObject;
@@ -344,6 +345,7 @@ pub(crate) struct SessionStartCommandInput {
     pub model: String,
     #[schemars(schema_with = "permission_mode_schema")]
     pub permission_mode: String,
+    /// How the session started: `startup`, `resume`, or `clear`.
     #[schemars(schema_with = "session_start_source_schema")]
     pub source: String,
 }
@@ -546,7 +548,23 @@ fn permission_mode_schema(_gen: &mut SchemaGenerator) -> Schema {
 }
 
 fn session_start_source_schema(_gen: &mut SchemaGenerator) -> Schema {
-    string_enum_schema(&["startup", "resume", "clear"])
+    let mut schema = SchemaObject {
+        instance_type: Some(InstanceType::String.into()),
+        metadata: Some(Box::new(Metadata {
+            description: Some(
+                "How the session started: `startup`, `resume`, or `clear`.".to_string(),
+            ),
+            ..Default::default()
+        })),
+        ..Default::default()
+    };
+    schema.enum_values = Some(
+        ["startup", "resume", "clear"]
+            .into_iter()
+            .map(|value| Value::String(value.to_string()))
+            .collect(),
+    );
+    Schema::Object(schema)
 }
 
 fn string_const_schema(value: &str) -> Schema {
