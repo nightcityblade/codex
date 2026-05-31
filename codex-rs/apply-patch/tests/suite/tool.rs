@@ -188,7 +188,7 @@ fn test_apply_patch_cli_move_overwrites_existing_destination() -> anyhow::Result
 }
 
 #[test]
-fn test_apply_patch_cli_add_overwrites_existing_file() -> anyhow::Result<()> {
+fn test_apply_patch_cli_add_rejects_existing_file() -> anyhow::Result<()> {
     let tmp = tempdir()?;
     let path = tmp.path().join("duplicate.txt");
     fs::write(&path, "old content\n")?;
@@ -197,10 +197,13 @@ fn test_apply_patch_cli_add_overwrites_existing_file() -> anyhow::Result<()> {
         tmp.path(),
         "*** Begin Patch\n*** Add File: duplicate.txt\n+new content\n*** End Patch",
     )?
-    .success()
-    .stdout("Success. Updated the following files:\nA duplicate.txt\n");
+    .failure()
+    .stderr(format!(
+        "path already exists: {}\n",
+        resolved_under(tmp.path(), "duplicate.txt")?.display()
+    ));
 
-    assert_eq!(fs::read_to_string(&path)?, "new content\n");
+    assert_eq!(fs::read_to_string(&path)?, "old content\n");
 
     Ok(())
 }

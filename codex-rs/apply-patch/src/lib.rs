@@ -395,9 +395,7 @@ async fn apply_hunks_to_files(
         let path_abs = hunk.resolve_path(cwd);
         match hunk {
             Hunk::AddFile { contents, .. } => {
-                let overwritten_content =
-                    read_optional_file_text_for_delta(&path_abs, fs, sandbox, &mut delta.exact)
-                        .await;
+                ensure_path_missing_for_add(&path_abs, fs, sandbox).await?;
                 try_write!(
                     write_file_with_missing_parent_retry(
                         fs,
@@ -411,7 +409,7 @@ async fn apply_hunks_to_files(
                     path: path_abs.into_path_buf(),
                     change: AppliedPatchFileChange::Add {
                         content: contents.clone(),
-                        overwritten_content,
+                        overwritten_content: None,
                     },
                 });
                 added.push(affected_path);
@@ -550,6 +548,21 @@ async fn apply_hunks_to_files(
         modified,
         deleted,
     })
+}
+
+async fn ensure_path_missing_for_add(
+    path: &AbsolutePathBuf,
+    fs: &dyn ExecutorFileSystem,
+    sandbox: Option<&FileSystemSandboxContext>,
+) -> io::Result<()> {
+    match fs.get_metadata(path, sandbox).await {
+        Ok(_) => Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            format!("path already exists: {}", path.display()),
+        )),
+        Err(source) if source.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(source) => Err(source),
+    }
 }
 
 async fn ensure_not_directory(
@@ -1642,26 +1655,23 @@ g
         fs::write(dir.path().join("source.txt"), "before\n").unwrap();
         let cwd = AbsolutePathBuf::from_absolute_path(dir.path()).unwrap();
 
-        for patch in [
-            wrap_patch("*** Add File: binary.dat\n+text"),
-            wrap_patch("*** Update File: source.txt\n*** Move to: binary.dat\n@@\n-before\n+after"),
-        ] {
-            fs::write(&path, [0xff, 0xfe, 0xfd]).unwrap();
-            let mut stdout = Vec::new();
-            let mut stderr = Vec::new();
-            let delta = apply_patch(
-                &patch,
-                &cwd,
-                &mut stdout,
-                &mut stderr,
-                LOCAL_FS.as_ref(),
-                /*sandbox*/ None,
-            )
-            .await
-            .unwrap();
+        fs::write(&path, [0xff, 0xfe, 0xfd]).unwrap();
+        let patch =
+            wrap_patch("*** Update File: source.txt\n*** Move to: binary.dat\n@@\n-before\n+after");
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        let delta = apply_patch(
+            &patch,
+            &cwd,
+            &mut stdout,
+            &mut stderr,
+            LOCAL_FS.as_ref(),
+            /*sandbox*/ None,
+        )
+        .await
+        .unwrap();
 
-            assert!(!delta.is_exact());
-        }
+        assert!(!delta.is_exact());
     }
 
     #[cfg(unix)]
